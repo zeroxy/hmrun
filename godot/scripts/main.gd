@@ -24,6 +24,8 @@ var confirm_open := false
 var confirm_dim: ColorRect
 var confirm_cancel := Callable()
 var last_back_msec := 0
+var select_first := 0
+var drag_start_x := -1.0
 
 func _ready() -> void:
 	get_tree().quit_on_go_back = false
@@ -338,46 +340,85 @@ func _show_stage_select() -> void:
 	settings.custom_minimum_size = Vector2(150, 62); settings.position = Vector2(1100, 24)
 	settings.pressed.connect(func(): _show_settings(_show_stage_select))
 	screen.add_child(settings)
-	for i in 10:
-		var col := i % 5
-		var row := i / 5
-		var x := 48.0 + col * 244.0
-		var y := 118.0 + row * 282.0
+	# Carousel: three big cards per screen, swipe or arrows to move.
+	var first := clampi(select_first, 0, 7)
+	select_first = first
+	for slot in 3:
+		var i := first + slot
+		var x := 90.0 + slot * 390.0
+		var y := 130.0
 		var unlocked := i + 1 <= int(save.data["unlocked_stage"])
-		var card := _button("", Color(1, 0.97, 0.92, 0.96), 24)
-		card.custom_minimum_size = Vector2(224, 252)
-		card.position = Vector2(x, y); card.size = Vector2(224, 252)
-		card.disabled = not unlocked
+		var card := _button("", Color(1, 0.97, 0.92, 0.97) if unlocked else Color(0.72, 0.70, 0.76, 0.95), 24)
+		card.custom_minimum_size = Vector2(360, 470)
+		card.position = Vector2(x, y); card.size = Vector2(360, 470)
 		var idx := i
-		card.pressed.connect(func(): _start_game(idx))
+		card.pressed.connect(func(): _confirm_stage(idx))
 		screen.add_child(card)
 		var thumb := TextureRect.new()
 		thumb.texture = load(StageData.STAGES[i]["bg"])
 		thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		thumb.position = Vector2(x + 10, y + 10); thumb.size = Vector2(204, 104)
+		thumb.position = Vector2(x + 14, y + 14); thumb.size = Vector2(332, 210)
 		thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if not unlocked:
+			thumb.modulate = Color(0.55, 0.55, 0.62)
 		screen.add_child(thumb)
 		if unlocked and ResourceLoader.exists("res://assets/characters/custom/run.png"):
 			var mini := TextureRect.new()
 			mini.texture = load("res://assets/characters/custom/run.png")
 			mini.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			mini.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			mini.position = Vector2(x + 158, y + 52); mini.size = Vector2(62, 62)
+			mini.position = Vector2(x + 258, y + 128); mini.size = Vector2(96, 96)
 			mini.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			screen.add_child(mini)
 		var stars := int(save.data["stars"].get(str(i), 0))
-		var star_text := "★".repeat(stars) + "☆".repeat(3 - stars)
-		var name_label := _label("%d. %s" % [i + 1, StageData.STAGES[i]["name"]], 27, Color(0.36, 0.20, 0.13))
-		name_label.position = Vector2(x + 6, y + 120); name_label.size = Vector2(212, 40)
+		var name_label := _label("%d. %s" % [i + 1, StageData.STAGES[i]["name"]], 40, Color(0.36, 0.20, 0.13))
+		name_label.position = Vector2(x + 10, y + 238); name_label.size = Vector2(340, 58)
+		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		screen.add_child(name_label)
-		var desc := _label(StageData.STAGES[i]["desc"] if unlocked else "앞 스테이지를 깨면 열려요", 19, Color(0.45, 0.38, 0.42))
+		var desc := _label(StageData.STAGES[i]["desc"] if unlocked else "앞 스테이지를 깨면 열려요", 27, Color(0.45, 0.38, 0.42))
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		desc.position = Vector2(x + 6, y + 162); desc.size = Vector2(212, 34)
+		desc.position = Vector2(x + 16, y + 304); desc.size = Vector2(328, 76)
+		desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		screen.add_child(desc)
-		var star_label := _label(star_text, 30, Color(1, 0.72, 0.18))
-		star_label.position = Vector2(x + 6, y + 198); star_label.size = Vector2(212, 42)
+		var star_label := _label("★".repeat(stars) + "☆".repeat(3 - stars), 44, Color(1, 0.72, 0.18))
+		star_label.position = Vector2(x + 10, y + 392); star_label.size = Vector2(340, 60)
+		star_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		screen.add_child(star_label)
+	var prev := _button("◀", Color(0.45, 0.35, 0.75, 0.94), 40)
+	prev.custom_minimum_size = Vector2(76, 110)
+	prev.position = Vector2(4, 310); prev.size = Vector2(76, 110)
+	prev.disabled = first <= 0
+	prev.pressed.connect(func():
+		select_first = maxi(0, select_first - 3)
+		_show_stage_select())
+	screen.add_child(prev)
+	var next := _button("▶", Color(0.45, 0.35, 0.75, 0.94), 40)
+	next.custom_minimum_size = Vector2(76, 110)
+	next.position = Vector2(1200, 310); next.size = Vector2(76, 110)
+	next.disabled = first >= 7
+	next.pressed.connect(func():
+		select_first = mini(7, select_first + 3)
+		_show_stage_select())
+	screen.add_child(next)
+	var page := first / 3
+	var dots := ""
+	for d in 4:
+		dots += "●" if d == page else "○"
+	var dot_label := _label(dots, 30, Color.WHITE)
+	dot_label.position = Vector2(540, 622); dot_label.size = Vector2(200, 44)
+	dot_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(dot_label)
+	var hint := _label("좌우로 밀어서 넘겨요", 24, Color(1, 1, 1, 0.9))
+	hint.position = Vector2(490, 662); hint.size = Vector2(300, 36)
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(hint)
+
+func _confirm_stage(idx: int) -> void:
+	if idx + 1 > int(save.data["unlocked_stage"]):
+		_show_confirm("앞 스테이지를 먼저 깨야 열려요", "알겠어요", func(): pass)
+		return
+	_show_confirm("%d. %s\n이 스테이지를 시작할까요?" % [idx + 1, StageData.STAGES[idx]["name"]], "시작!", func(): _start_game(idx))
 
 func _start_game(index: int) -> void:
 	current_screen = "game"
@@ -674,6 +715,19 @@ func _notification(what: int) -> void:
 		_handle_back()
 
 func _input(event: InputEvent) -> void:
+	if current_screen == "select" and not confirm_open:
+		if event is InputEventScreenTouch:
+			if event.pressed:
+				drag_start_x = event.position.x
+			elif drag_start_x >= 0.0:
+				var dx: float = event.position.x - drag_start_x
+				drag_start_x = -1.0
+				if dx < -90.0 and select_first < 7:
+					select_first = mini(7, select_first + 3)
+					_show_stage_select()
+				elif dx > 90.0 and select_first > 0:
+					select_first = maxi(0, select_first - 3)
+					_show_stage_select()
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE, KEY_BACK]:
 		get_viewport().set_input_as_handled()
 		if current_screen == "game" and runner.running and not paused and not confirm_open:
