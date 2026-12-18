@@ -190,6 +190,8 @@ func _generate_map() -> void:
 		_add_jelly_line(3850.0, GROUND_Y - 95.0, 6)
 	var x := 4550.0 if stage_index == 0 else 1500.0
 	var pattern_count := 0
+	var taught_double := false
+	var taught_wall := false
 	while x < length - 1150.0:
 		pattern_count += 1
 		if pattern_count % 6 == 0:
@@ -200,14 +202,37 @@ func _generate_map() -> void:
 			continue
 		var pool: Array[String] = ["jelly", "barrier", "block", "platform"]
 		if stage_index >= 1: pool.append_array(["gap", "platform"])
-		if stage_index >= 2: pool.append("marshmallow")
+		if stage_index >= 2: pool.append_array(["marshmallow", "double_gap", "double_gap", "punch_wall", "punch_wall"])
 		if stage_index >= 3: pool.append("monster")
 		if stage_index >= 5: pool.append_array(["item", "block"])
 		if stage_index >= 6: pool.append("bounce")
+		if stage_index >= 4: pool.append_array(["sky_steps", "double_gap"])
 		if stage_index >= 7: pool.append("crystal")
 		if stage_index >= 8: pool.append_array(["star_arc", "gap"])
 		var kind: String = pool[rng.randi_range(0, pool.size() - 1)]
 		match kind:
+			"double_gap":
+				# Too wide for one jump: must jump again in mid-air.
+				if stage_index == 2 and not taught_double:
+					taught_double = true
+					_add_sign(x - 420.0, "공중에서 한 번 더!")
+				var dgap_w := 450.0 + stage_index * 9.0
+				gaps.append({"x": x, "w": dgap_w})
+				_add_jelly_line(x + 60.0, GROUND_Y - 300.0, 5)
+				x += dgap_w * 0.55
+			"sky_steps":
+				# High wafer over a long gap: only a double jump reaches it.
+				gaps.append({"x": x, "w": 640.0})
+				_add_platform(x + 180.0, GROUND_Y - 290.0, 300.0)
+				_add_jelly_line(x + 230.0, GROUND_Y - 370.0, 4)
+				x += 380.0
+			"punch_wall":
+				# Too tall to jump over: only a jeonggwon punch breaks it.
+				if stage_index == 2 and not taught_wall:
+					taught_wall = true
+					_add_sign(x - 460.0, "정권으로 부숴요!")
+				_add_wall(x)
+				_add_jelly_line(x + 170.0, GROUND_Y - 95.0, 4)
 			"jelly":
 				_add_jelly_arc(x)
 			"barrier":
@@ -361,6 +386,7 @@ func _add_entity(type: String, x: float, y: float, w: float, h: float) -> Dictio
 	var tex_key := type
 	if type == "monster": tex_key = "mushroom"
 	if type == "bounce": tex_key = "marshmallow"
+	if type == "wall": tex_key = "marshmallow"
 	if type == "platform": tex_key = "wafer"
 	sprite.texture = textures[tex_key]
 	var tex_size: Vector2 = sprite.texture.get_size()
@@ -380,7 +406,7 @@ func _add_entity(type: String, x: float, y: float, w: float, h: float) -> Dictio
 		sprite.add_child(halo)
 		_add_outline(sprite, Color(1.0, 0.78, 0.20, 0.95), 1.16, -2)
 		_add_outline(sprite, Color(1, 1, 1, 0.98), 1.08, -1)
-	elif type in ["barrier", "crystal", "block", "marshmallow", "monster"]:
+	elif type in ["barrier", "crystal", "block", "marshmallow", "monster", "wall"]:
 		_add_outline(sprite, Color(0.32, 0.05, 0.08, 0.98), 1.15, -2)
 		_add_outline(sprite, Color(0.92, 0.16, 0.24, 0.98), 1.075, -1)
 	elif type == "bounce":
@@ -398,6 +424,15 @@ func _add_obstacle(type: String, x: float) -> void:
 		"marshmallow": _add_entity(type, x, GROUND_Y - 62.0, 112, 124)
 		"crystal": _add_entity(type, x, GROUND_Y - 46.0, 94, 92)
 		"monster": _add_entity(type, x, GROUND_Y - 58.0, 116, 116)
+
+func _add_wall(x: float) -> void:
+	var e := _add_entity("wall", x, GROUND_Y - 160.0, 132.0, 320.0)
+	var sprite: Sprite2D = e["node"]
+	for i in [-1, 1]:
+		var copy := Sprite2D.new()
+		copy.texture = sprite.texture
+		copy.position = Vector2(0, i * sprite.texture.get_height() * 0.34)
+		sprite.add_child(copy)
 
 func _add_platform(x: float, y: float, w: float) -> void:
 	_add_entity("platform", x + w * 0.5, y, w, 52.0)
@@ -554,12 +589,15 @@ func _autoplay_think() -> void:
 		if e["type"] in ["barrier", "crystal"] and sx > 420.0 and sx < 510.0 and grounded:
 			press_jump()
 			return
-		if e["type"] in ["block", "marshmallow", "monster"] and sx > 400.0 and sx < 570.0:
+		if e["type"] in ["block", "marshmallow", "monster", "wall"] and sx > 400.0 and sx < 570.0:
 			press_punch()
 			return
 	for g in gaps:
 		var sx: float = g["x"] - world_x
 		if sx > 330.0 and sx < 450.0 and grounded:
+			press_jump()
+			return
+		if not grounded and jumps == 1 and vy > 60.0 and world_x + PLAYER_X > g["x"] - 60.0 and world_x + PLAYER_X < g["x"] + g["w"]:
 			press_jump()
 			return
 
@@ -594,9 +632,9 @@ func _update_entities(delta: float) -> void:
 			node.visible = false
 			continue
 		var rect := Rect2(sx - e["w"] * 0.5, e["y"] - e["h"] * 0.5, e["w"], e["h"])
-		if e["type"] in ["barrier", "crystal", "block", "marshmallow", "monster"]:
+		if e["type"] in ["barrier", "crystal", "block", "marshmallow", "monster", "wall"]:
 			rect = Rect2(sx - e["w"] * 0.36, e["y"] + e["h"] * 0.5 - e["h"] * 0.78, e["w"] * 0.72, e["h"] * 0.78)
-		if e["type"] in ["barrier", "crystal", "block", "marshmallow", "monster"] and not e.get("near_checked", false) and sx < PLAYER_X - 46.0:
+		if e["type"] in ["barrier", "crystal", "block", "marshmallow", "monster", "wall"] and not e.get("near_checked", false) and sx < PLAYER_X - 46.0:
 			e["near_checked"] = true
 			if e["active"] and not grounded and player_y < rect.position.y + 6.0 and player_y > rect.position.y - 105.0:
 				bonus_score += 200 if fever_timer > 0.0 else 100
@@ -632,10 +670,10 @@ func _update_entities(delta: float) -> void:
 					vy = -1280.0; grounded = false; jumps = 1
 					if audio: audio.play("double_jump")
 					_spawn_particles(Vector2(sx, GROUND_Y - 70), Color(1, 0.62, 0.82), 16)
-			"barrier", "crystal", "block", "marshmallow", "monster":
-				if fever_timer > 0.0 and e["type"] in ["block", "marshmallow", "monster"]:
+			"barrier", "crystal", "block", "marshmallow", "monster", "wall":
+				if fever_timer > 0.0 and e["type"] in ["block", "marshmallow", "monster", "wall"]:
 					_break_entity(e)
-				elif giant_timer > 0.0 and e["type"] in ["block", "marshmallow", "monster"]:
+				elif giant_timer > 0.0 and e["type"] in ["block", "marshmallow", "monster", "wall"]:
 					_break_entity(e)
 				elif invincible <= 0.0:
 					e["active"] = false; node.visible = false
@@ -652,7 +690,7 @@ func _collect(e: Dictionary, value: int) -> void:
 func _check_punch_hits() -> void:
 	var hit := Rect2(PLAYER_X + 35, player_y - 145, 150, 125)
 	for e in entities:
-		if not e["active"] or e["type"] not in ["block", "marshmallow", "monster"]:
+		if not e["active"] or e["type"] not in ["block", "marshmallow", "monster", "wall"]:
 			continue
 		var sx: float = e["x"] - world_x
 		var rect := Rect2(sx - e["w"] * 0.5, e["y"] - e["h"] * 0.5, e["w"], e["h"])
