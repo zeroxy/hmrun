@@ -20,11 +20,16 @@ func load_data() -> void:
 			if typeof(parsed) == TYPE_DICTIONARY:
 				for k in parsed.keys():
 					data[k] = parsed[k]
-	# Progression: a stage opens only after the previous one is cleared.
+	# Progression: stages open in order from stage 1. Clears recorded
+	# during the all-open test era do not skip the sequence.
 	data["all_stages_open"] = false
-	for key in data["stars"].keys():
-		if int(data["stars"][key]) > 0:
-			data["unlocked_stage"] = maxi(int(data["unlocked_stage"]), mini(10, int(key) + 2))
+	_recalc_unlocked()
+
+func _recalc_unlocked() -> void:
+	var unlocked := 1
+	while unlocked < 10 and int(data["stars"].get(str(unlocked - 1), 0)) > 0:
+		unlocked += 1
+	data["unlocked_stage"] = unlocked
 
 func save_data() -> void:
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
@@ -36,5 +41,5 @@ func record_clear(stage_index: int, stars: int, score: int, jelly: int) -> void:
 	data["stars"][key] = maxi(int(data["stars"].get(key, 0)), stars)
 	data["best_score"][key] = maxi(int(data["best_score"].get(key, 0)), score)
 	data["best_jelly"][key] = maxi(int(data["best_jelly"].get(key, 0)), jelly)
-	data["unlocked_stage"] = maxi(int(data["unlocked_stage"]), mini(10, stage_index + 2))
+	_recalc_unlocked()
 	save_data()
