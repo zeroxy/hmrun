@@ -300,13 +300,6 @@ func _show_settings(back: Callable) -> void:
 		audio.set_enabled(bool(save.data["sound"]))
 		_show_settings(back))
 	box.add_child(sound)
-	var all_open := _button("모든 스테이지 열기: 켜짐" if save.data["all_stages_open"] else "모든 스테이지 열기: 꺼짐", Color(0.95, 0.62, 0.35), 30)
-	all_open.custom_minimum_size = Vector2(520, 78)
-	all_open.pressed.connect(func():
-		save.data["all_stages_open"] = not bool(save.data["all_stages_open"])
-		save.save_data()
-		_show_settings(back))
-	box.add_child(all_open)
 	var intro := _button("인트로 다시 보기", Color(0.72, 0.52, 0.92), 32)
 	intro.custom_minimum_size = Vector2(520, 78)
 	intro.pressed.connect(_show_intro)
@@ -350,7 +343,7 @@ func _show_stage_select() -> void:
 		var row := i / 5
 		var x := 48.0 + col * 244.0
 		var y := 118.0 + row * 282.0
-		var unlocked := bool(save.data["all_stages_open"]) or i + 1 <= int(save.data["unlocked_stage"])
+		var unlocked := i + 1 <= int(save.data["unlocked_stage"])
 		var card := _button("", Color(1, 0.97, 0.92, 0.96), 24)
 		card.custom_minimum_size = Vector2(224, 252)
 		card.position = Vector2(x, y); card.size = Vector2(224, 252)
@@ -378,7 +371,7 @@ func _show_stage_select() -> void:
 		var name_label := _label("%d. %s" % [i + 1, StageData.STAGES[i]["name"]], 27, Color(0.36, 0.20, 0.13))
 		name_label.position = Vector2(x + 6, y + 120); name_label.size = Vector2(212, 40)
 		screen.add_child(name_label)
-		var desc := _label(StageData.STAGES[i]["desc"] if unlocked else "잠겨 있어요", 19, Color(0.45, 0.38, 0.42))
+		var desc := _label(StageData.STAGES[i]["desc"] if unlocked else "앞 스테이지를 깨면 열려요", 19, Color(0.45, 0.38, 0.42))
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc.position = Vector2(x + 6, y + 162); desc.size = Vector2(212, 34)
 		screen.add_child(desc)
@@ -494,7 +487,57 @@ func _show_pause() -> void:
 
 func _on_stage_finished(result: Dictionary) -> void:
 	save.record_clear(current_stage, int(result["stars"]), int(result["score"]), int(result["jelly"]))
-	_show_result(true, result)
+	if current_stage == 9:
+		_show_ending(result)
+	else:
+		_show_result(true, result)
+
+func _show_ending(result: Dictionary) -> void:
+	current_screen = "ending"
+	_clear_screen()
+	runner.visible = false
+	var bg := TextureRect.new()
+	bg.texture = load("res://assets/backgrounds/victory.jpg")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	screen.add_child(bg)
+	var dim := ColorRect.new()
+	dim.color = Color(0.16, 0.10, 0.32, 0.35)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	screen.add_child(dim)
+	var title := _label("초코대왕을 물리쳤어요!", 64, Color(1, 0.92, 0.55))
+	title.position = Vector2(190, 36); title.size = Vector2(900, 90)
+	screen.add_child(title)
+	var sub := _label("달콤 왕국에 평화가 돌아왔어요. 현명이 최고!", 34, Color.WHITE)
+	sub.position = Vector2(240, 128); sub.size = Vector2(800, 56)
+	screen.add_child(sub)
+	var hero_path := "res://assets/characters/custom/celebrate.png"
+	if not ResourceLoader.exists(hero_path):
+		hero_path = "res://assets/characters/celebrate.png"
+	var hero := TextureRect.new()
+	hero.texture = load(hero_path)
+	hero.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hero.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hero.position = Vector2(440, 190); hero.size = Vector2(400, 320)
+	hero.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(hero)
+	var total_stars := 0
+	for key in save.data["stars"].keys():
+		total_stars += int(save.data["stars"][key])
+	var stats := _label("모은 별 %d/30   젤리 %d/%d   점수 %d" % [total_stars, result["jelly"], result["total_jelly"], result["score"]], 34, Color(1, 0.95, 0.80))
+	stats.position = Vector2(190, 522); stats.size = Vector2(900, 56)
+	screen.add_child(stats)
+	var select := _button("스테이지 선택", Color(1, 0.55, 0.72), 34)
+	select.custom_minimum_size = Vector2(300, 80)
+	select.position = Vector2(250, 596); select.size = Vector2(300, 80)
+	select.pressed.connect(_show_stage_select)
+	screen.add_child(select)
+	var title_btn := _button("타이틀로", Color(0.45, 0.65, 0.95), 34)
+	title_btn.custom_minimum_size = Vector2(300, 80)
+	title_btn.position = Vector2(730, 596); title_btn.size = Vector2(300, 80)
+	title_btn.pressed.connect(_show_title)
+	screen.add_child(title_btn)
 
 func _on_stage_failed() -> void:
 	_show_result(false, {})
@@ -610,7 +653,7 @@ func _handle_back() -> void:
 			_show_confirm("설정을 닫을까요?", "닫기", settings_back)
 		"select":
 			_show_confirm("타이틀로 돌아갈까요?", "돌아가기", _show_title)
-		"result":
+		"result", "ending":
 			_show_stage_select()
 		"game":
 			var was_paused := paused

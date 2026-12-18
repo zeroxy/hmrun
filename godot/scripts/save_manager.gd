@@ -5,7 +5,7 @@ const PATH := "user://hyeonmyeong_run_save.json"
 var data := {
 	"swap_buttons": false,
 	"sound": true,
-	"all_stages_open": true,
+	"all_stages_open": false,
 	"unlocked_stage": 1,
 	"stars": {},
 	"best_score": {},
@@ -20,6 +20,11 @@ func load_data() -> void:
 			if typeof(parsed) == TYPE_DICTIONARY:
 				for k in parsed.keys():
 					data[k] = parsed[k]
+	# Progression: a stage opens only after the previous one is cleared.
+	data["all_stages_open"] = false
+	for key in data["stars"].keys():
+		if int(data["stars"][key]) > 0:
+			data["unlocked_stage"] = maxi(int(data["unlocked_stage"]), mini(10, int(key) + 2))
 
 func save_data() -> void:
 	var f := FileAccess.open(PATH, FileAccess.WRITE)

@@ -102,6 +102,7 @@ func _load_textures() -> void:
 		"double_jump":"res://assets/characters/double_jump.png", "punch":"res://assets/characters/punch.png",
 		"dizzy":"res://assets/characters/dizzy.png", "celebrate":"res://assets/characters/celebrate.png",
 		"pet":"res://assets/characters/pet.png", "boss":"res://assets/characters/boss.png",
+		"boss_hit":"res://assets/characters/boss_hit.png",
 		"happy":"res://assets/faces/happy.png", "excited":"res://assets/faces/excited.png",
 		"surprised":"res://assets/faces/surprised.png", "determined":"res://assets/faces/determined.png",
 		"dizzy_face":"res://assets/faces/dizzy.png", "wink":"res://assets/faces/wink.png",
@@ -757,16 +758,19 @@ func _update_boss(delta: float) -> void:
 			if boss_x >= 930.0:
 				boss_state = "approach"
 		"flying":
-			boss_vy += 520.0 * delta
+			boss_timer -= delta
+			boss_vy += 620.0 * delta
 			boss_x += boss_vx * delta
 			boss_y += boss_vy * delta
 			boss_sprite.rotation += delta * 7.0
-			if boss_y < -180.0 and not boss_done:
+			if (boss_timer <= 0.0 or boss_y < -260.0) and not boss_done:
 				boss_done = true
 				_clear_stage()
-	boss_sprite.position = Vector2(boss_x, boss_y - 118.0)
-	var blink := boss_hit_cooldown > 0.35
-	boss_sprite.modulate = Color(1.4, 1.1, 1.1) if blink else Color.WHITE
+	boss_sprite.position = Vector2(boss_x, boss_y - 135.0)
+	var hit_pose := boss_state == "flying" or boss_hit_cooldown > 0.22
+	boss_sprite.texture = textures["boss_hit"] if hit_pose else textures["boss"]
+	var blink := boss_hit_cooldown > 0.5
+	boss_sprite.modulate = Color(1.5, 1.15, 1.15) if blink else Color.WHITE
 
 func _hit_boss() -> void:
 	boss_hp -= 1
@@ -778,8 +782,10 @@ func _hit_boss() -> void:
 	_emit_hud()
 	if boss_hp <= 0:
 		boss_state = "flying"
-		boss_vx = 520.0
-		boss_vy = -760.0
+		boss_timer = 1.7
+		boss_vx = 380.0
+		boss_vy = -1080.0
+		bonus_score += 1000
 		_popup(Vector2(820, 230), "뿅!", Color(1, 0.3, 0.58))
 		if audio: audio.play("pop")
 	else:
