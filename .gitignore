@@ -1,0 +1,12 @@
+.godot/
+builds/*.apk
+builds/*.aab
+*.apk
+*.aab
+.DS_Store
+__pycache__/
+assets/private/
+godot/assets/faces/custom/
+godot/assets/characters/custom/
+godot/assets/ui/custom/
+*.idsig
