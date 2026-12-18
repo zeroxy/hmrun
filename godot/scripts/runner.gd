@@ -826,9 +826,15 @@ func _clear_stage() -> void:
 
 func _update_sprites() -> void:
 	var bg_w: float = bg_a.texture.get_width() * bg_a.scale.x
-	var offset := -fmod(world_x * 0.42, bg_w)
+	var scroll := world_x * 0.42
+	var offset := -fmod(scroll, bg_w)
 	bg_a.position.x = offset + bg_w * 0.5
 	bg_b.position.x = offset + bg_w * 1.5
+	# Backgrounds are made horizontally tileable; alternating a mirrored
+	# copy each period hides repetition while keeping the seam invisible.
+	var tile_index := int(floor(scroll / bg_w))
+	bg_a.flip_h = tile_index % 2 == 1
+	bg_b.flip_h = tile_index % 2 == 0
 	var pose := "run"
 	var face := "happy"
 	if hurt_timer > 0.0:
