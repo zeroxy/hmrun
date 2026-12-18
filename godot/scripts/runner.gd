@@ -111,7 +111,7 @@ func _load_textures() -> void:
 		"magnet":"res://assets/items/magnet.png", "shoes":"res://assets/items/shoes.png",
 		"mushroom":"res://assets/items/mushroom.png", "wafer":"res://assets/items/wafer.png",
 		"block":"res://assets/items/cookie_block.png", "barrier":"res://assets/items/barrier.png",
-		"marshmallow":"res://assets/items/marshmallow.png", "crystal":"res://assets/items/crystal.png",
+		"marshmallow":"res://assets/items/marshmallow.png", "wall":"res://assets/items/wall.png", "crystal":"res://assets/items/crystal.png",
 		"flag":"res://assets/items/flag.png",
 	}
 	for key in paths.keys():
@@ -386,7 +386,6 @@ func _add_entity(type: String, x: float, y: float, w: float, h: float) -> Dictio
 	var tex_key := type
 	if type == "monster": tex_key = "mushroom"
 	if type == "bounce": tex_key = "marshmallow"
-	if type == "wall": tex_key = "marshmallow"
 	if type == "platform": tex_key = "wafer"
 	sprite.texture = textures[tex_key]
 	var tex_size: Vector2 = sprite.texture.get_size()
@@ -426,13 +425,7 @@ func _add_obstacle(type: String, x: float) -> void:
 		"monster": _add_entity(type, x, GROUND_Y - 58.0, 116, 116)
 
 func _add_wall(x: float) -> void:
-	var e := _add_entity("wall", x, GROUND_Y - 160.0, 132.0, 320.0)
-	var sprite: Sprite2D = e["node"]
-	for i in [-1, 1]:
-		var copy := Sprite2D.new()
-		copy.texture = sprite.texture
-		copy.position = Vector2(0, i * sprite.texture.get_height() * 0.34)
-		sprite.add_child(copy)
+	_add_entity("wall", x, GROUND_Y - 165.0, 150.0, 330.0)
 
 func _add_platform(x: float, y: float, w: float) -> void:
 	_add_entity("platform", x + w * 0.5, y, w, 52.0)
